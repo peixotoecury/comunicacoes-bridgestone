@@ -1409,7 +1409,7 @@ input.prefill, select.prefill, textarea.prefill { background:#FFF8DC !important;
         <div class="mc-form-grid cols-3">
           <div class="mc-form-group"><label>Processo <span class="req">*</span></label>
             <div style="display:flex;gap:6px;">
-              <input type="text" id="v-processo" required placeholder="0000000-00.0000.0.00.0000" style="flex:1;" onblur="vBuscarForecastAtual()">
+              <input type="text" id="v-processo" required placeholder="0000000-00.0000.0.00.0000" style="flex:1;" onblur="vBuscarForecastAtual(); vBuscarDecisaoReportada();">
               <button type="button" class="action-btn" style="white-space:nowrap;" onclick="vBuscarForecastAtual()" title="Preenche Histórico/Provisão/Accrual Atual a partir do Forecast">🔍 Atual</button>
             </div>
             <div class="hint" id="v-forecast-hint"></div>
@@ -1442,7 +1442,7 @@ input.prefill, select.prefill, textarea.prefill { background:#FFF8DC !important;
         <div id="v-grupo-decisao-calculo" style="display:none;">
         <div class="mc-form-grid cols-3">
           <div class="mc-form-group"><label>Tipo de Decisão <span class="req">*</span></label>
-            <select id="v-tipo-decisao" required>
+            <select id="v-tipo-decisao" required onchange="vSugerirImpacto()">
               <option value="">—</option>
               <option>Procedente</option>
               <option>Procedente em Parte</option>
@@ -1528,6 +1528,20 @@ input.prefill, select.prefill, textarea.prefill { background:#FFF8DC !important;
           </div>
         </div>
         <div class="mc-form-group"><label>Novo Valor do Accrual calculado (R$)</label><input type="text" id="v-fase-novo-accrual-preview" readonly placeholder="Selecione a Nova Fase pra calcular"></div>
+        </div>
+
+        <div id="v-grupo-resumo" style="display:none;">
+        <div class="section-title">Resumo para o relatório (Forecast · modelo do Higor)</div>
+        <div class="info-box" id="v-rel-status">ℹ️ Informe o processo para verificar se a decisão já foi reportada na aba Reporte de Decisão.</div>
+        <div class="mc-form-grid">
+          <div class="mc-form-group"><label>Impacto no relatório <span class="req">*</span></label>
+            <select id="v-rel-impacto" required onchange="vAtualizarResumo()"><option value="">—</option><option>Desfavorável (Unfavorable)</option><option>Favorável (Favorable)</option><option>Improcedência</option><option>Sem impacto no relatório</option></select>
+          </div>
+        </div>
+        <div id="v-rel-textos">
+          <div class="mc-form-group"><label>Summary (português) <span class="req">*</span></label><textarea id="v-rel-summary-pt" rows="3" placeholder="Ex.: Sentença, condenação em: adicional de periculosidade, intervalo intrajornada..." required></textarea></div>
+          <div class="mc-form-group"><label>Simplified English Summary</label><textarea id="v-rel-summary-en" data-opcional="1" rows="2" placeholder="Opcional. Se ficar em branco, a Central de Relatórios escreve no estilo do Higor."></textarea></div>
+        </div>
         </div>
 
         <button type="submit" class="btn-cyan">✉️ Enviar Solicitação pra Gabi</button>
@@ -2352,9 +2366,14 @@ document.getElementById('form-decisao').addEventListener('input', e => e.target.
    Centro de Custo, Planta (Business) e diferenças vêm do Forecast atual da própria ferramenta. */
 async function exportarDecisoesRelatorio(){
   const base = HIST_DECISAO_FILTRADO.filter(r => r.relatorio_impacto && !/Sem impacto/.test(r.relatorio_impacto));
-  if(!base.length){ toast('Nenhum reporte com impacto no relatório nesta lista (use os filtros acima).', true); return; }
   const porProc = {};
   base.forEach(r => { if(!porProc[r.numero_processo]) porProc[r.numero_processo] = r; });   // lista já vem do mais recente
+  // resumos escritos nas solicitações de cálculo (Inserção de Valores) entram quando o processo não tem reporte
+  try{
+    const { data } = await sb.from('solicitacoes_insercao_valores').select('*').not('relatorio_impacto', 'is', null).order('atualizado_em', {ascending:false}).limit(500);
+    (data || []).forEach(v => { if(!/Sem impacto/.test(v.relatorio_impacto) && !porProc[v.numero_processo]) porProc[v.numero_processo] = v; });
+  }catch(err){ console.warn(err); }
+  if(!Object.keys(porProc).length){ toast('Nenhum reporte ou solicitação com impacto no relatório (use os filtros acima).', true); return; }
   const procs = Object.keys(porProc);
   let fc = {};
   try{
@@ -2371,7 +2390,7 @@ async function exportarDecisoesRelatorio(){
     const r = porProc[p], f = fc[p] || {};
     const autor = f.reclamante || r.nome_reclamante || '';
     if(/^Desfav/.test(r.relatorio_impacto)){
-      const d = num(f.diferenca_historico);
+      const d = r.diff_historico != null ? num(r.diff_historico) : num(f.diferenca_historico);
       linhasU.push(['', '', autor, p, f.departamento_1 || '', f.centro_custo || '', f.business || '', d !== '' && d >= 100000 ? Math.round(d / 10000) / 100 : '', d, r.relatorio_summary_pt || '', r.relatorio_summary_en || '']);
     } else if(/^Improced/.test(r.relatorio_impacto)){
       imp.push([p, autor.toUpperCase(), f.departamento_1 || '', num(f.total_remoto_atual), r.relatorio_summary_en || r.relatorio_summary_pt || '']);
@@ -3951,7 +3970,62 @@ function atualizarTipoValores(){
   document.getElementById('v-grupo-fase').style.display = tipo === 'fase' ? '' : 'none';
   document.getElementById('v-tipo-vazio-hint').style.display = tipo ? 'none' : '';
   ['v-grupo-decisao-calculo', 'v-grupo-calculo', 'v-grupo-valores', 'v-grupo-fase'].forEach(sincronizarRequiredContainer);
+  document.getElementById('v-grupo-resumo').style.display = (tipo === 'calculo' || tipo === 'valores') ? '' : 'none';
+  sincronizarRequiredContainer('v-grupo-resumo');
+  vAtualizarResumo();
 }
+function vAtualizarResumo(){
+  const semImpacto = /Sem impacto/.test(document.getElementById('v-rel-impacto').value);
+  document.getElementById('v-rel-textos').style.display = semImpacto ? 'none' : '';
+  if(document.getElementById('v-grupo-resumo').style.display !== 'none') sincronizarRequiredContainer('v-rel-textos');
+}
+/* Sugere o impacto pelo Tipo de Decisão (só se ainda não escolhido). */
+function vSugerirImpacto(){
+  const sel = document.getElementById('v-rel-impacto');
+  if(sel.value) return;
+  const t = document.getElementById('v-tipo-decisao').value;
+  if(/^Improcedente/.test(t)) sel.value = 'Improcedência';
+  else if(/^Procedente/.test(t)) sel.value = 'Desfavorável (Unfavorable)';
+  vAtualizarResumo();
+}
+/* Toda solicitação de cálculo leva o resumo no modelo do Forecast. Se o advogado já reportou a
+   decisão na aba Reporte de Decisão, o resumo vem de lá; se não, ele preenche aqui e a
+   solicitação fica marcada como "decisão não reportada pela plataforma". */
+let V_DECISAO = { proc: null, reportada: null, data: null };
+async function vBuscarDecisaoReportada(){
+  const proc = (document.getElementById('v-processo').value || '').trim();
+  const st = document.getElementById('v-rel-status');
+  if(!/^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/.test(proc) || V_DECISAO.proc === proc) return;
+  V_DECISAO = { proc, reportada: null, data: null };
+  st.textContent = '🔎 Verificando se a decisão foi reportada na plataforma…';
+  try{
+    const { data, error } = await sb.from('reportes_decisao').select('*').eq('numero_processo', proc).order('atualizado_em', {ascending:false}).limit(10);
+    if(error) throw error;
+    const reps = data || [];
+    if(!reps.length){
+      V_DECISAO.reportada = false;
+      st.innerHTML = '⚠️ <b>Decisão não reportada pela plataforma:</b> não há Reporte de Decisão deste processo. Preencha o resumo abaixo. A solicitação vai marcada e o e-mail para a Gabi leva esse aviso.';
+      st.style.background = 'var(--red-lt)'; st.style.color = 'var(--red)';
+      return;
+    }
+    V_DECISAO.reportada = true; V_DECISAO.data = reps[0].atualizado_em;
+    st.style.background = ''; st.style.color = '';
+    const comResumo = reps.find(r => r.relatorio_summary_pt || r.relatorio_impacto);
+    if(comResumo){
+      const set = (id, v) => { const el = document.getElementById(id); if(el && !el.value && v){ el.value = v; el.classList.add('prefill'); } };
+      set('v-rel-impacto', comResumo.relatorio_impacto); set('v-rel-summary-pt', comResumo.relatorio_summary_pt); set('v-rel-summary-en', comResumo.relatorio_summary_en);
+      vAtualizarResumo();
+      st.textContent = `✅ Decisão reportada na plataforma em ${fmtDataHora(comResumo.atualizado_em)}. O resumo foi trazido do Reporte de Decisão (em amarelo): confira.`;
+    } else {
+      st.textContent = `✅ Decisão reportada na plataforma em ${fmtDataHora(reps[0].atualizado_em)}, mas sem resumo para o relatório. Preencha o resumo abaixo.`;
+    }
+  }catch(err){
+    console.error(err);
+    V_DECISAO = { proc: null, reportada: null, data: null };
+    st.textContent = 'Não foi possível verificar o Reporte de Decisão agora. Preencha o resumo abaixo.';
+  }
+}
+document.getElementById('form-valores').addEventListener('input', e => e.target.classList && e.target.classList.remove('prefill'));
 atualizarTipoValores();
 
 const VALORES_TIPO_LABEL = { calculo: 'Cálculo', valores: 'Inserção de Valores/Requantificação', fase: 'Mudança de Fase' };
@@ -4053,22 +4127,41 @@ document.getElementById('form-valores').addEventListener('submit', async functio
     resumoTipo = `Fase Atual: ${nn(registro.fase_atual)}\nNova Fase: ${nn(registro.nova_fase)}${registro.valor_novo_accrual != null ? '\nNovo Valor do Accrual (recalculado): ' + fmtMoeda(registro.valor_novo_accrual) : ''}`;
   }
 
+  let resumoRelatorio = '';
+  if(tipo === 'calculo' || tipo === 'valores'){
+    if(V_DECISAO.proc !== numeroProcesso) await vBuscarDecisaoReportada();
+    const impacto = g('v-rel-impacto');
+    const semImpacto = /Sem impacto/.test(impacto || '');
+    Object.assign(registro, {
+      relatorio_impacto: impacto,
+      relatorio_summary_pt: semImpacto ? null : g('v-rel-summary-pt'),
+      relatorio_summary_en: semImpacto ? null : g('v-rel-summary-en'),
+      decisao_reportada: V_DECISAO.proc === numeroProcesso ? V_DECISAO.reportada : null,
+    });
+    resumoRelatorio = `\n\nResumo para o relatório (Forecast):\nImpacto: ${nn(impacto)}${semImpacto ? '' : `\nSummary: ${nn(registro.relatorio_summary_pt)}${registro.relatorio_summary_en ? '\nEnglish: ' + registro.relatorio_summary_en : ''}`}`;
+    if(registro.decisao_reportada === false) resumoRelatorio += '\n\n⚠️ ATENÇÃO: a decisão deste processo NÃO foi reportada na aba Reporte de Decisão da plataforma.';
+  }
   const destinatarios = 'cicera.vicente@peixotoecury.com.br';
   const cc = 'grupobridgestone@peixotoecury.com.br';
-  const assunto = `Solicitação de ${VALORES_TIPO_LABEL[tipo]} — Processo ${numeroProcesso} — ${nomeReclamante}`;
-  const corpo = `Prezada Gabi,\n\nSolicitamos abaixo referente ao processo:\n\nProcesso: ${numeroProcesso}\nReclamante: ${nomeReclamante}\nReclamada: ${nn(registro.reclamada)}\nVara/Turma/Câmara: ${nn(registro.vara_turma_camara)}\nComarca/UF: ${nn(registro.comarca)}/${nn(registro.uf)}\n\n${resumoTipo}\n\nAdvogado Solicitante: ${nn(registro.advogado_solicitante)}\nAssistente Responsável: ${nn(registro.assistente_responsavel)}`;
+  const assunto = `Solicitação de ${VALORES_TIPO_LABEL[tipo]} — Processo ${numeroProcesso} — ${nomeReclamante}${registro.decisao_reportada === false ? ' — decisão não reportada na plataforma' : ''}`;
+  const corpo = `Prezada Gabi,\n\nSolicitamos abaixo referente ao processo:\n\nProcesso: ${numeroProcesso}\nReclamante: ${nomeReclamante}\nReclamada: ${nn(registro.reclamada)}\nVara/Turma/Câmara: ${nn(registro.vara_turma_camara)}\nComarca/UF: ${nn(registro.comarca)}/${nn(registro.uf)}\n\n${resumoTipo}${resumoRelatorio}\n\nAdvogado Solicitante: ${nn(registro.advogado_solicitante)}\nAssistente Responsável: ${nn(registro.assistente_responsavel)}`;
 
+  // banco ainda sem as colunas do resumo (add_resumo_relatorio_valores.sql): salva o resto e avisa
+  const semColunasResumo = obj => { const o = Object.assign({}, obj); ['relatorio_impacto','relatorio_summary_pt','relatorio_summary_en','decisao_reportada'].forEach(k => delete o[k]); return o; };
+  const avisoSemColunas = () => toast('Solicitação salva, mas o resumo para o relatório não foi gravado: falta rodar add_resumo_relatorio_valores.sql no Supabase.', true);
   try{
     // Enquanto a solicitação do processo estiver Pendente, os 3 tipos (Cálculo/
     // Valores/Fase) acumulam na MESMA linha — evita que reportar só a Mudança de
     // Fase depois do Cálculo pareça "apagar" o que já tinha sido salvo.
     // (busca de `existente` já feita mais acima, antes de montar o corpo do e-mail)
     if(existente){
-      const { error } = await sb.from('solicitacoes_insercao_valores').update(registro).eq('id', existente.id);
+      let { error } = await sb.from('solicitacoes_insercao_valores').update(registro).eq('id', existente.id);
+      if(error && /relatorio_|decisao_reportada/.test(error.message || '')){ ({ error } = await sb.from('solicitacoes_insercao_valores').update(semColunasResumo(registro)).eq('id', existente.id)); if(!error) avisoSemColunas(); }
       if(error) throw error;
       toast('Solicitação atualizada (mesmo processo, ainda Pendente). Abrindo e-mail…');
     } else {
-      const { error } = await sb.from('solicitacoes_insercao_valores').insert({...registro, status: 'Pendente'});
+      let { error } = await sb.from('solicitacoes_insercao_valores').insert({...registro, status: 'Pendente'});
+      if(error && /relatorio_|decisao_reportada/.test(error.message || '')){ ({ error } = await sb.from('solicitacoes_insercao_valores').insert({...semColunasResumo(registro), status: 'Pendente'})); if(!error) avisoSemColunas(); }
       if(error) throw error;
       toast('Solicitação registrada. Abrindo e-mail…');
     }
@@ -4101,6 +4194,12 @@ document.getElementById('form-valores').addEventListener('submit', async functio
     document.getElementById('v-fase-atual').value = '';
     document.getElementById('v-nova-fase').value = '';
     document.getElementById('v-fase-novo-accrual-preview').value = '';
+  }
+  if(tipo === 'calculo' || tipo === 'valores'){
+    ['v-rel-impacto','v-rel-summary-pt','v-rel-summary-en'].forEach(id => { const el = document.getElementById(id); el.value = ''; el.classList.remove('prefill'); });
+    V_DECISAO = { proc: null, reportada: null, data: null };
+    document.getElementById('v-rel-status').textContent = 'ℹ️ Informe o processo para verificar se a decisão já foi reportada na aba Reporte de Decisão.';
+    document.getElementById('v-rel-status').style.background = ''; document.getElementById('v-rel-status').style.color = '';
   }
   document.getElementById('v-tipo-solicitacao').value = '';
   atualizarTipoValores();
@@ -4137,7 +4236,7 @@ function renderHistoricoValores(){
     <td class="mono">${r.diff_provisao != null ? fmtMoeda(r.diff_provisao) : ''}</td>
     <td class="mono">${r.diff_accrual != null ? fmtMoeda(r.diff_accrual) : ''}</td>
     <td>${r.acima_400k ? '<span class="badge badge-orange">Sim</span>' : '<span class="badge badge-green">Não</span>'}</td>
-    <td><span class="badge ${r.status==='Concluído'?'badge-green':'badge-orange'}">${esc(r.status||'Pendente')}</span></td>
+    <td><span class="badge ${r.status==='Concluído'?'badge-green':'badge-orange'}">${esc(r.status||'Pendente')}</span>${r.decisao_reportada === false ? '<br><span class="badge badge-orange" title="O advogado não fez o Reporte de Decisão deste processo na plataforma">Decisão não reportada</span>' : ''}</td>
     <td class="mono">${fmtDataHora(r.atualizado_em || r.criado_em)}</td>
     <td>
       ${r.status !== 'Concluído' ? `<button class="row-btn" onclick="abrirRetornoValores(${r.id})">✅ Concluir</button>` : ''}
@@ -4168,6 +4267,8 @@ function verDetalhesValores(id){
     ['Acima de 400k', r.acima_400k ? 'Sim' : null],
     ['Fase Atual', r.fase_atual], ['Nova Fase', r.nova_fase],
     ['Link do Cálculo', r.link_calculo],
+    ['Decisão reportada na plataforma', r.decisao_reportada === true ? 'Sim' : r.decisao_reportada === false ? 'Não' : null],
+    ['Impacto no relatório', r.relatorio_impacto], ['Summary (relatório)', r.relatorio_summary_pt], ['English Summary (relatório)', r.relatorio_summary_en],
     ['Inserido no LM', r.inserido_lm], ['Data Inserção LM', r.data_insercao_lm ? dataBR(r.data_insercao_lm) : null],
     ['Inserido no Elaw', r.inserido_sistema], ['Data Inserção Elaw', r.data_insercao_sistema ? dataBR(r.data_insercao_sistema) : null],
     ['Já Enviado ao Cliente', r.enviado_cliente], ['Justificativa Envio', r.justificativa_envio],
