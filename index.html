@@ -207,6 +207,7 @@ html.gate-open #pwGate{display:none;}
 .gate-card button:hover{background:var(--escuro-pc);}
 .gate-err{color:var(--red);font-size:11.5px;margin-top:10px;display:none;}
 .gate-err.show{display:block;}
+input.prefill, select.prefill, textarea.prefill { background:#FFF8DC !important; }
 </style>
 </head>
 <body>
@@ -443,7 +444,7 @@ html.gate-open #pwGate{display:none;}
       <form id="form-decisao">
         <div class="section-title">Identificação</div>
         <div class="mc-form-grid cols-3">
-          <div class="mc-form-group"><label>Número do Processo <span class="req">*</span></label><input type="text" id="d-processo" required></div>
+          <div class="mc-form-group"><label>Número do Processo <span class="req">*</span></label><input type="text" id="d-processo" required onchange="preencherPeloProcesso()" onblur="preencherPeloProcesso()"></div>
           <div class="mc-form-group"><label>Nome do Reclamante <span class="req">*</span></label><input type="text" id="d-reclamante" required></div>
           <div class="mc-form-group"><label>Responsável (sigla) <span class="req">*</span></label><input type="text" id="d-responsavel" required></div>
         </div>
@@ -451,6 +452,7 @@ html.gate-open #pwGate{display:none;}
           <div class="mc-form-group"><label>Advogado Responsável <span class="req">*</span></label><select id="d-advogado-responsavel" required><option value="">Selecione…</option></select></div>
           <div class="mc-form-group"><label>Advogado da Parte Contrária <span class="req">*</span></label><input type="text" id="d-advogado-contraria" placeholder="Nome completo" required></div>
         </div>
+        <div class="info-box" id="d-prefill-hint" style="display:none;"></div>
 
         <div class="section-title">Tipo de Reporte</div>
         <div class="info-box"><span>ℹ️</span><span>Marque o(s) tipo(s) que você está reportando agora — só os campos correspondentes aparecem, pra não precisar rolar o formulário todo. Pode marcar mais de um (ex: Sentença + Acórdão no mesmo reporte).</span></div>
@@ -463,11 +465,20 @@ html.gate-open #pwGate{display:none;}
         <div class="info-box" id="d-grupo-vazio-hint">👆 Marque pelo menos um tipo acima pra abrir os campos do reporte.</div>
 
         <div id="d-grupo-laudo-campos" style="display:none;">
+        <div class="section-title">Quais perícias houve neste processo?</div>
+        <div class="info-box">ℹ️ Marque só as perícias que existem. As outras ficam escondidas e não são exigidas.</div>
+        <div class="check-grid" style="margin-bottom:12px;">
+          <div class="check-row"><input type="checkbox" id="d-sub-peri-chk" onchange="atualizarGruposDecisao()"><label for="d-sub-peri-chk">Periculosidade</label></div>
+          <div class="check-row"><input type="checkbox" id="d-sub-insalu-chk" onchange="atualizarGruposDecisao()"><label for="d-sub-insalu-chk">Insalubridade</label></div>
+          <div class="check-row"><input type="checkbox" id="d-sub-medica-chk" onchange="atualizarGruposDecisao()"><label for="d-sub-medica-chk">Ergonômica / Médica</label></div>
+        </div>
+        <div class="info-box" id="d-sub-vazio-hint" style="display:none;">👆 Marque pelo menos uma perícia para abrir os campos.</div>
+        <div id="d-sub-peri" style="display:none;">
         <div class="section-title">Periculosidade — Perícia</div>
         <div class="mc-form-grid cols-3">
           <div class="mc-form-group"><label>Perito <span class="req">*</span></label><input type="text" id="d-perito-peri" required></div>
           <div class="mc-form-group"><label>Data da Perícia <span class="req">*</span></label><input type="text" id="d-data-pericia-peri" placeholder="dd/mm/aaaa" required></div>
-          <div class="mc-form-group"><label>Mais um dia de perícia (especificar) <span class="req">*</span></label><input type="text" id="d-pericia-dia-adicional" required></div>
+          <div class="mc-form-group"><label>Mais um dia de perícia (especificar)</label><input type="text" id="d-pericia-dia-adicional" data-opcional="1"></div>
         </div>
 
         <div class="section-title">Periculosidade — Laudo</div>
@@ -498,8 +509,10 @@ html.gate-open #pwGate{display:none;}
           </div>
         </div>
         <div class="mc-form-group"><label>Detalhamento da Periculosidade <span class="req">*</span></label><textarea id="d-laudo-peri-detalhamento" rows="2" placeholder="Ex: qual área/atividade específica, distância do agente, etc." required></textarea></div>
-        <div class="mc-form-group"><label>Fundamentação Técnica (se Laudo Favorável) <span class="req">*</span></label><textarea id="d-laudo-peri-fundamentacao" rows="2" placeholder="Por que o laudo foi favorável — pra reaproveitar em outros casos" required></textarea></div>
+        <div class="mc-form-group"><label>Fundamentação Técnica (se Laudo Favorável)</label><textarea id="d-laudo-peri-fundamentacao" data-opcional="1" rows="2" placeholder="Por que o laudo foi favorável — pra reaproveitar em outros casos"></textarea></div>
 
+        </div>
+        <div id="d-sub-insalu" style="display:none;">
         <div class="section-title">Insalubridade — Laudo</div>
         <div class="mc-form-grid cols-3">
           <div class="mc-form-group"><label>Resultado do Laudo <span class="req">*</span></label>
@@ -533,9 +546,11 @@ html.gate-open #pwGate{display:none;}
           </div>
           <div class="mc-form-group"><label>Detalhamento da Insalubridade <span class="req">*</span></label><textarea id="d-laudo-insalu-detalhamento" rows="2" placeholder="Ex: Ausência de EPI's, qual o agente químico, se é falta de creme, por que condenou (ex: hidrocarboneto)" required></textarea></div>
         </div>
-        <div class="mc-form-group"><label>Outros <span class="req">*</span></label><textarea id="d-laudo-insalu-outros" rows="2" required></textarea></div>
-        <div class="mc-form-group"><label>Fundamentação Técnica (se Laudo Favorável) <span class="req">*</span></label><textarea id="d-laudo-insalu-fundamentacao" rows="2" placeholder="Por que o laudo foi favorável — pra reaproveitar em outros casos" required></textarea></div>
+        <div class="mc-form-group"><label>Outros</label><textarea id="d-laudo-insalu-outros" data-opcional="1" rows="2"></textarea></div>
+        <div class="mc-form-group"><label>Fundamentação Técnica (se Laudo Favorável)</label><textarea id="d-laudo-insalu-fundamentacao" data-opcional="1" rows="2" placeholder="Por que o laudo foi favorável — pra reaproveitar em outros casos"></textarea></div>
 
+        </div>
+        <div id="d-sub-medica" style="display:none;">
         <div class="section-title">Ergonômico / Perícia Médica</div>
         <div class="mc-form-group"><label>Laudo Pericial Ergonômico <span class="req">*</span></label><textarea id="d-laudo-ergonomico" rows="2" required></textarea></div>
         <div class="mc-form-grid cols-3">
@@ -625,7 +640,8 @@ html.gate-open #pwGate{display:none;}
           </div>
         </div>
         <div class="mc-form-group"><label>Resultado do Laudo <span class="req">*</span></label><textarea id="d-medica-laudo-resultado" rows="2" required></textarea></div>
-        <div class="mc-form-group"><label>Fundamentação Técnica (se Laudo Favorável) <span class="req">*</span></label><textarea id="d-medica-fundamentacao" rows="2" placeholder="Por que o laudo foi favorável — pra reaproveitar em outros casos" required></textarea></div>
+        <div class="mc-form-group"><label>Fundamentação Técnica (se Laudo Favorável)</label><textarea id="d-medica-fundamentacao" data-opcional="1" rows="2" placeholder="Por que o laudo foi favorável — pra reaproveitar em outros casos"></textarea></div>
+        </div>
         </div>
 
         <div id="d-grupo-sentenca-campos" style="display:none;">
@@ -656,7 +672,7 @@ html.gate-open #pwGate{display:none;}
           <div class="mc-form-group"><label>Principal Pedido Favorável <span class="req">*</span></label><textarea id="d-sentenca-principal-favoravel" rows="2" required></textarea></div>
           <div class="mc-form-group"><label>Principal Pedido Desfavorável <span class="req">*</span></label><textarea id="d-sentenca-principal-desfavoravel" rows="2" required></textarea></div>
         </div>
-        <div class="mc-form-group"><label>Obrigação de Fazer <span class="req">*</span></label><textarea id="d-sentenca-obrigacao-fazer" rows="2" placeholder="Ex: reintegração imediata, retificação de CTPS, fornecimento de documentos..." required></textarea></div>
+        <div class="mc-form-group"><label>Obrigação de Fazer</label><textarea id="d-sentenca-obrigacao-fazer" data-opcional="1" rows="2" placeholder="Ex: reintegração imediata, retificação de CTPS, fornecimento de documentos..."></textarea></div>
 
         <div class="sub-title">Sentença — Reintegração</div>
         <div class="mc-form-grid cols-3">
@@ -667,7 +683,7 @@ html.gate-open #pwGate{display:none;}
             <select id="d-sentenca-reintegracao-resultado" required><option value="">—</option><option>Deferida</option><option>Indeferida</option><option>Parcialmente Deferida</option><option>Pendente</option></select>
           </div>
         </div>
-        <div class="mc-form-group"><label>Nota sobre a Reintegração <span class="req">*</span></label><textarea id="d-sentenca-reintegracao-nota" rows="2" required></textarea></div>
+        <div class="mc-form-group"><label>Nota sobre a Reintegração</label><textarea id="d-sentenca-reintegracao-nota" data-opcional="1" rows="2"></textarea></div>
 
         <div class="sub-title">Sentença — Coisa Julgada</div>
         <div class="mc-form-grid cols-3">
@@ -821,45 +837,59 @@ html.gate-open #pwGate{display:none;}
         <div class="sub-title">Execução — Valores</div>
         <div class="info-box">ℹ️ Cada valor abaixo é independente e opcional, preencha só os que se aplicarem ao caso. Os que estiverem preenchidos entram no resumo do e-mail pra Gabi.</div>
         <div class="mc-form-grid">
-          <div class="mc-form-group"><label>Cálculo do Reclamante (R$) <span class="req">*</span></label><input type="text" inputmode="decimal" placeholder="0,00" id="d-exec-calc-reclamante-valor" required></div>
-          <div class="mc-form-group"><label>Cálculo do Reclamante — Data <span class="req">*</span></label><input type="date" id="d-exec-calc-reclamante-data" required></div>
+          <div class="mc-form-group"><label>Cálculo do Reclamante (R$)</label><input type="text" inputmode="decimal" placeholder="0,00" id="d-exec-calc-reclamante-valor" data-opcional="1"></div>
+          <div class="mc-form-group"><label>Cálculo do Reclamante — Data</label><input type="date" id="d-exec-calc-reclamante-data" data-opcional="1"></div>
         </div>
         <div class="mc-form-grid">
-          <div class="mc-form-group"><label>Cálculo da Reclamada (R$) <span class="req">*</span></label><input type="text" inputmode="decimal" placeholder="0,00" id="d-exec-calc-reclamada-valor" required></div>
-          <div class="mc-form-group"><label>Cálculo da Reclamada — Data <span class="req">*</span></label><input type="date" id="d-exec-calc-reclamada-data" required></div>
+          <div class="mc-form-group"><label>Cálculo da Reclamada (R$)</label><input type="text" inputmode="decimal" placeholder="0,00" id="d-exec-calc-reclamada-valor" data-opcional="1"></div>
+          <div class="mc-form-group"><label>Cálculo da Reclamada — Data</label><input type="date" id="d-exec-calc-reclamada-data" data-opcional="1"></div>
         </div>
         <div class="mc-form-grid">
-          <div class="mc-form-group"><label>Pagamento do Processo (R$) <span class="req">*</span></label><input type="text" inputmode="decimal" placeholder="0,00" id="d-exec-pagamento-valor" required></div>
-          <div class="mc-form-group"><label>Pagamento do Processo — Data <span class="req">*</span></label><input type="date" id="d-exec-pagamento-data" required></div>
+          <div class="mc-form-group"><label>Pagamento do Processo (R$)</label><input type="text" inputmode="decimal" placeholder="0,00" id="d-exec-pagamento-valor" data-opcional="1"></div>
+          <div class="mc-form-group"><label>Pagamento do Processo — Data</label><input type="date" id="d-exec-pagamento-data" data-opcional="1"></div>
         </div>
         <div class="mc-form-grid">
-          <div class="mc-form-group"><label>INSS (R$) <span class="req">*</span></label><input type="text" inputmode="decimal" placeholder="0,00" id="d-exec-inss-valor" required></div>
-          <div class="mc-form-group"><label>INSS — Data <span class="req">*</span></label><input type="date" id="d-exec-inss-data" required></div>
+          <div class="mc-form-group"><label>INSS (R$)</label><input type="text" inputmode="decimal" placeholder="0,00" id="d-exec-inss-valor" data-opcional="1"></div>
+          <div class="mc-form-group"><label>INSS — Data</label><input type="date" id="d-exec-inss-data" data-opcional="1"></div>
         </div>
         <div class="mc-form-grid">
-          <div class="mc-form-group"><label>Garantia da Execução (R$) <span class="req">*</span></label><input type="text" inputmode="decimal" placeholder="0,00" id="d-exec-garantia-valor" required></div>
-          <div class="mc-form-group"><label>Garantia da Execução — Data <span class="req">*</span></label><input type="date" id="d-exec-garantia-data" required></div>
+          <div class="mc-form-group"><label>Garantia da Execução (R$)</label><input type="text" inputmode="decimal" placeholder="0,00" id="d-exec-garantia-valor" data-opcional="1"></div>
+          <div class="mc-form-group"><label>Garantia da Execução — Data</label><input type="date" id="d-exec-garantia-data" data-opcional="1"></div>
         </div>
         <div class="mc-form-grid">
-          <div class="mc-form-group"><label>Custas (R$) <span class="req">*</span></label><input type="text" inputmode="decimal" placeholder="0,00" id="d-exec-custas-valor" required></div>
-          <div class="mc-form-group"><label>Custas — Data <span class="req">*</span></label><input type="date" id="d-exec-custas-data" required></div>
+          <div class="mc-form-group"><label>Custas (R$)</label><input type="text" inputmode="decimal" placeholder="0,00" id="d-exec-custas-valor" data-opcional="1"></div>
+          <div class="mc-form-group"><label>Custas — Data</label><input type="date" id="d-exec-custas-data" data-opcional="1"></div>
         </div>
         <div class="mc-form-grid">
-          <div class="mc-form-group"><label>GRU (R$) <span class="req">*</span></label><input type="text" inputmode="decimal" placeholder="0,00" id="d-exec-gru-valor" required></div>
-          <div class="mc-form-group"><label>GRU — Data <span class="req">*</span></label><input type="date" id="d-exec-gru-data" required></div>
+          <div class="mc-form-group"><label>GRU (R$)</label><input type="text" inputmode="decimal" placeholder="0,00" id="d-exec-gru-valor" data-opcional="1"></div>
+          <div class="mc-form-group"><label>GRU — Data</label><input type="date" id="d-exec-gru-data" data-opcional="1"></div>
         </div>
         <div class="mc-form-grid cols-3">
-          <div class="mc-form-group"><label>Sentença de Liquidação / Homologação dos Cálculos <span class="req">*</span></label>
-            <select id="d-exec-homologacao" required><option value="">—</option><option>Sim</option><option>Não</option></select>
+          <div class="mc-form-group"><label>Sentença de Liquidação / Homologação dos Cálculos</label>
+            <select id="d-exec-homologacao" data-opcional="1"><option value="">—</option><option>Sim</option><option>Não</option></select>
           </div>
-          <div class="mc-form-group"><label>Valor(es) Homologado(s) (R$) <span class="req">*</span></label><input type="text" inputmode="decimal" placeholder="0,00" id="d-exec-valor-homologado" required></div>
-          <div class="mc-form-group"><label>Data da Homologação <span class="req">*</span></label><input type="date" id="d-exec-valor-homologado-data" required></div>
+          <div class="mc-form-group"><label>Valor(es) Homologado(s) (R$)</label><input type="text" inputmode="decimal" placeholder="0,00" id="d-exec-valor-homologado" data-opcional="1"></div>
+          <div class="mc-form-group"><label>Data da Homologação</label><input type="date" id="d-exec-valor-homologado-data" data-opcional="1"></div>
         </div>
         <div class="mc-form-grid cols-3">
-          <div class="mc-form-group"><label>Solicitação de Pagamento Inserida <span class="req">*</span></label>
-            <select id="d-exec-solicitacao-pagamento" required><option value="">—</option><option>Sim</option><option>Não</option></select>
+          <div class="mc-form-group"><label>Solicitação de Pagamento Inserida</label>
+            <select id="d-exec-solicitacao-pagamento" data-opcional="1"><option value="">—</option><option>Sim</option><option>Não</option></select>
           </div>
-          <div class="mc-form-group"><label>Data da Solicitação de Pagamento <span class="req">*</span></label><input type="date" id="d-exec-solicitacao-pagamento-data" required></div>
+          <div class="mc-form-group"><label>Data da Solicitação de Pagamento</label><input type="date" id="d-exec-solicitacao-pagamento-data" data-opcional="1"></div>
+        </div>
+        </div>
+
+        <div id="d-rel-bloco" style="display:none;">
+        <div class="section-title">Resumo para o relatório (Forecast · modelo do Higor)</div>
+        <div class="info-box">ℹ️ Este resumo vai para as abas Unfavorable, Favorable e Improcedências do Forecast. Na lista de reportes, o botão <b>⬇ Modelo do relatório</b> exporta tudo já no formato do Higor, com Department, Centro de Custo, Planta e diferenças do Forecast atual.</div>
+        <div class="mc-form-grid">
+          <div class="mc-form-group"><label>Impacto no relatório <span class="req">*</span></label>
+            <select id="d-rel-impacto" required onchange="atualizarRelatorioDecisao()"><option value="">—</option><option>Desfavorável (Unfavorable)</option><option>Favorável (Favorable)</option><option>Improcedência</option><option>Sem impacto no relatório</option></select>
+          </div>
+        </div>
+        <div id="d-rel-textos">
+          <div class="mc-form-group"><label>Summary (português) <span class="req">*</span> <button type="button" class="row-btn" onclick="montarSummaryDecisao()" style="margin-left:8px;">Montar a partir do reporte</button></label><textarea id="d-rel-summary-pt" rows="3" placeholder="Ex.: Sentença, condenação em: dano moral por doença ocupacional, danos materiais 15,75% até 78 anos..." required></textarea></div>
+          <div class="mc-form-group"><label>Simplified English Summary</label><textarea id="d-rel-summary-en" data-opcional="1" rows="2" placeholder="Opcional. Se ficar em branco, a Central de Relatórios escreve no estilo do Higor."></textarea></div>
         </div>
         </div>
 
@@ -936,7 +966,7 @@ html.gate-open #pwGate{display:none;}
   </div>
 
   <div class="dash-card">
-    <div class="dash-card-head">📊 Reportes Salvos <button class="export-btn" onclick="exportarExcel(HIST_DECISAO_FILTRADO, 'Reportes_Decisao')">⬇ Exportar Excel</button></div>
+    <div class="dash-card-head">📊 Reportes Salvos <button class="export-btn" onclick="exportarExcel(HIST_DECISAO_FILTRADO, 'Reportes_Decisao')">⬇ Exportar Excel</button> <button class="export-btn" onclick="exportarDecisoesRelatorio()" title="Unfavorable, Favorable e Improcedências no formato do Higor">⬇ Modelo do relatório</button></div>
     <div class="filters">
       <input class="filter-input" id="d-busca" placeholder="Buscar por processo ou reclamante…" oninput="renderHistoricoDecisao()">
       <select class="filter-select" id="d-flt-status" onchange="renderHistoricoDecisao()">
@@ -2197,6 +2227,7 @@ function sincronizarRequiredContainer(id){
   const visivel = container.style.display !== 'none';
   container.querySelectorAll('input, select, textarea').forEach(el => {
     if(el.readOnly || el.type === 'checkbox' || el.type === 'radio') return;
+    if(el.dataset.opcional) { el.required = false; return; }   // opcional de verdade (ver lista no topo do Reporte de Decisão)
     el.required = visivel;
   });
 }
@@ -2215,6 +2246,147 @@ function atualizarGruposDecisao(){
     sincronizarRequiredContainer('d-grupo-' + secao + '-envio');
   });
   document.getElementById('d-grupo-vazio-hint').style.display = algumMarcado ? 'none' : '';
+  // perícias dentro de Laudo: só as marcadas aparecem e são exigidas
+  const laudo = document.getElementById('d-grupo-laudo').checked;
+  let algumaPericia = false;
+  ['peri', 'insalu', 'medica'].forEach(sub => {
+    const on = laudo && document.getElementById('d-sub-' + sub + '-chk').checked;
+    if(on) algumaPericia = true;
+    document.getElementById('d-sub-' + sub).style.display = on ? '' : 'none';
+    sincronizarRequiredContainer('d-sub-' + sub);
+  });
+  document.getElementById('d-sub-vazio-hint').style.display = laudo && !algumaPericia ? '' : 'none';
+  document.getElementById('d-rel-bloco').style.display = algumMarcado ? '' : 'none';
+  sincronizarRequiredContainer('d-rel-bloco');
+  atualizarRelatorioDecisao();
+}
+function atualizarRelatorioDecisao(){
+  const bloco = document.getElementById('d-rel-bloco');
+  const semImpacto = /Sem impacto/.test(document.getElementById('d-rel-impacto').value);
+  document.getElementById('d-rel-textos').style.display = semImpacto ? 'none' : '';
+  if(bloco.style.display !== 'none') sincronizarRequiredContainer('d-rel-textos');
+}
+/* Monta o Summary em português com o que já foi preenchido no reporte (o advogado só ajusta). */
+function montarSummaryDecisao(){
+  const v = id => (document.getElementById(id).value || '').trim();
+  const marc = cls => Array.from(document.querySelectorAll('.' + cls + ':checked')).map(c => c.value).join(', ');
+  const partes = [];
+  const decidido = id => v(id) && !/^(Aguardando|Sem )/i.test(v(id));   // laudo ainda pendente não é decisão
+  if(document.getElementById('d-grupo-laudo').checked){
+    if(document.getElementById('d-sub-peri-chk').checked && decidido('d-laudo-peri-resultado')) partes.push('Laudo de periculosidade ' + v('d-laudo-peri-resultado').toLowerCase() + (marc('d-laudo-peri-motivo-chk') ? ' (' + marc('d-laudo-peri-motivo-chk') + ')' : '') + '.');
+    if(document.getElementById('d-sub-insalu-chk').checked && decidido('d-laudo-insalu-resultado')) partes.push('Laudo de insalubridade ' + v('d-laudo-insalu-resultado').toLowerCase() + (marc('d-laudo-insalu-motivo-chk') ? ' (' + marc('d-laudo-insalu-motivo-chk') + ')' : '') + '.');
+    if(document.getElementById('d-sub-medica-chk').checked && v('d-medica-laudo-resultado')) partes.push('Laudo médico: ' + v('d-medica-laudo-resultado') + (marc('d-medica-doenca-chk') ? ' (' + marc('d-medica-doenca-chk') + ')' : '') + '.');
+  }
+  if(document.getElementById('d-grupo-sentenca').checked && v('d-sentenca-resultado')) partes.push('Sentença ' + v('d-sentenca-resultado').toLowerCase() + (v('d-sentenca-deferidos') ? ', condenação em: ' + v('d-sentenca-deferidos') : '') + '.');
+  if(document.getElementById('d-grupo-acordao').checked){
+    if(v('d-acordao-trt-reclamada')) partes.push('Acórdão TRT: ' + v('d-acordao-trt-reclamada') + (v('d-acordao-trt-resumo') ? '. ' + v('d-acordao-trt-resumo') : '') + '.');
+    if(v('d-acordao-tst')) partes.push('Acórdão TST: ' + v('d-acordao-tst') + (v('d-acordao-tst-resumo') ? '. ' + v('d-acordao-tst-resumo') : '') + '.');
+  }
+  if(document.getElementById('d-grupo-execucao').checked && v('d-execucao-resumo')) partes.push('Execução: ' + v('d-execucao-resumo') + (/\.$/.test(v('d-execucao-resumo')) ? '' : '.'));
+  const alvo = document.getElementById('d-rel-summary-pt');
+  if(!partes.length){ toast('Preencha os campos da decisão antes de montar o resumo.', true); return; }
+  if(alvo.value.trim()){ toast('O Summary já tem texto. Apague o campo se quiser montar de novo.', true); return; }
+  alvo.value = partes.join(' ').replace(/\.\./g, '.');
+}
+const DECISAO_CAMPOS = [['numero_processo','d-processo','t'], ['nome_reclamante','d-reclamante','t'], ['responsavel_sigla','d-responsavel','t'], ['advogado_responsavel','d-advogado-responsavel','t'], ['advogado_parte_contraria','d-advogado-contraria','t'], ['perito_peri','d-perito-peri','t'], ['data_pericia_peri','d-data-pericia-peri','t'], ['pericia_dia_adicional','d-pericia-dia-adicional','t'], ['laudo_periculosidade_resultado','d-laudo-peri-resultado','t'], ['laudo_periculosidade_data_inicio','d-laudo-peri-data-inicio','t'], ['laudo_periculosidade_data_final','d-laudo-peri-data-final','t'], ['laudo_periculosidade_motivo','d-laudo-peri-motivo-chk','c'], ['laudo_periculosidade_detalhamento','d-laudo-peri-detalhamento','t'], ['laudo_periculosidade_fundamentacao','d-laudo-peri-fundamentacao','t'], ['decisao_periculosidade_igual_laudo','d-decisao-peri-igual-laudo','t'], ['laudo_insalubridade_resultado','d-laudo-insalu-resultado','t'], ['laudo_insalubridade_data_inicio','d-laudo-insalu-data-inicio','t'], ['laudo_insalubridade_data_final','d-laudo-insalu-data-final','t'], ['laudo_insalubridade_motivo','d-laudo-insalu-motivo-chk','c'], ['laudo_insalubridade_fundamentacao','d-laudo-insalu-fundamentacao','t'], ['laudo_insalubridade_detalhamento','d-laudo-insalu-detalhamento','t'], ['laudo_insalubridade_outros','d-laudo-insalu-outros','t'], ['decisao_insalubridade_igual_laudo','d-decisao-insalu-igual-laudo','t'], ['sentenca_embargos','d-sentenca-embargos','t'], ['laudo_ergonomico','d-laudo-ergonomico','t'], ['perito_medica','d-perito-medica','t'], ['data_pericia_medica','d-data-pericia-medica','t'], ['medica_doenca','d-medica-doenca-chk','c'], ['medica_area_corpo','d-medica-area-corpo-chk','c'], ['medica_motivos','d-medica-motivos','t'], ['medica_fonte_informacao','d-medica-fonte-informacao','t'], ['medica_laudo_resultado','d-medica-laudo-resultado','t'], ['medica_fundamentacao','d-medica-fundamentacao','t'], ['sentenca_resultado','d-sentenca-resultado','t'], ['sentenca_data','d-sentenca-data','t'], ['sentenca_juiz','d-sentenca-juiz','t'], ['sentenca_reintegracao','d-sentenca-reintegracao','t'], ['sentenca_reintegracao_resultado','d-sentenca-reintegracao-resultado','t'], ['sentenca_reintegracao_nota','d-sentenca-reintegracao-nota','t'], ['coisa_julgada','d-coisa-julgada','t'], ['coisa_julgada_resultado','d-coisa-julgada-resultado','t'], ['coisa_julgada_motivo','d-coisa-julgada-motivo','t'], ['envio_cliente_laudo','d-envio-cliente-laudo','t'], ['inserir_gerencia_laudo','d-inserir-gerencia-laudo','t'], ['envio_cliente_sentenca','d-envio-cliente-sentenca','t'], ['inserir_gerencia_sentenca','d-inserir-gerencia-sentenca','t'], ['envio_cliente_acordao','d-envio-cliente-acordao','t'], ['inserir_gerencia_acordao','d-inserir-gerencia-acordao','t'], ['envio_cliente_execucao','d-envio-cliente-execucao','t'], ['inserir_gerencia_execucao','d-inserir-gerencia-execucao','t'], ['sentenca_pedidos_deferidos','d-sentenca-deferidos','t'], ['sentenca_pedidos_indeferidos','d-sentenca-indeferidos','t'], ['sentenca_causa_raiz','d-sentenca-causa-raiz','t'], ['sentenca_principal_favoravel','d-sentenca-principal-favoravel','t'], ['sentenca_principal_desfavoravel','d-sentenca-principal-desfavoravel','t'], ['sentenca_obrigacao_fazer','d-sentenca-obrigacao-fazer','t'], ['acordao_trt_reclamada','d-acordao-trt-reclamada','t'], ['acordao_trt_data','d-acordao-trt-data','t'], ['acordao_trt_turma','d-acordao-trt-turma','t'], ['acordao_trt_relator','d-acordao-trt-relator','t'], ['acordao_trt_resumo','d-acordao-trt-resumo','t'], ['trt_embargos','d-trt-embargos','t'], ['recurso_revista_resultado','d-recurso-revista-resultado','t'], ['acordao_tst','d-acordao-tst','t'], ['acordao_tst_data','d-acordao-tst-data','t'], ['acordao_tst_camara','d-acordao-tst-camara','t'], ['acordao_tst_ministro','d-acordao-tst-ministro','t'], ['acordao_tst_resumo','d-acordao-tst-resumo','t'], ['tst_embargos','d-tst-embargos','t'], ['execucao','d-execucao','t'], ['ultima_movimentacao','d-ultima-movimentacao','t'], ['execucao_resumo','d-execucao-resumo','t'], ['exec_calculo_reclamante_valor','d-exec-calc-reclamante-valor','n'], ['exec_calculo_reclamante_data','d-exec-calc-reclamante-data','t'], ['exec_calculo_reclamada_valor','d-exec-calc-reclamada-valor','n'], ['exec_calculo_reclamada_data','d-exec-calc-reclamada-data','t'], ['exec_pagamento_valor','d-exec-pagamento-valor','n'], ['exec_pagamento_data','d-exec-pagamento-data','t'], ['exec_inss_valor','d-exec-inss-valor','n'], ['exec_inss_data','d-exec-inss-data','t'], ['exec_garantia_valor','d-exec-garantia-valor','n'], ['exec_garantia_data','d-exec-garantia-data','t'], ['exec_custas_valor','d-exec-custas-valor','n'], ['exec_custas_data','d-exec-custas-data','t'], ['exec_gru_valor','d-exec-gru-valor','n'], ['exec_gru_data','d-exec-gru-data','t'], ['exec_homologacao_calculos','d-exec-homologacao','t'], ['exec_valor_homologado','d-exec-valor-homologado','n'], ['exec_valor_homologado_data','d-exec-valor-homologado-data','t'], ['exec_solicitacao_pagamento','d-exec-solicitacao-pagamento','t'], ['exec_solicitacao_pagamento_data','d-exec-solicitacao-pagamento-data','t']];
+/* Ao informar o processo, recupera o que já foi preenchido em reportes anteriores (do mais
+   recente para o mais antigo) e o reclamante/advogado do Forecast atual. Só preenche campo
+   vazio, nunca sobrescreve o que a pessoa digitou, e não mexe nas escolhas de envio de e-mail. */
+let PREENCHIDO_DE = null;
+const DECISAO_NAO_PREENCHER = /^(numero_processo|envio_cliente_|inserir_gerencia_)/;
+async function preencherPeloProcesso(){
+  const proc = (document.getElementById('d-processo').value || '').trim();
+  const aviso = document.getElementById('d-prefill-hint');
+  if(!/^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/.test(proc)){ if(!proc) aviso.style.display = 'none'; return; }
+  if(PREENCHIDO_DE === proc) return;
+  PREENCHIDO_DE = proc;
+  aviso.style.display = ''; aviso.textContent = '🔎 Procurando dados já preenchidos deste processo…';
+  try{
+    const [rep, fc] = await Promise.all([
+      sb.from('reportes_decisao').select('*').eq('numero_processo', proc).order('atualizado_em', {ascending:false}).limit(20),
+      sb.from('forecast_atual').select('reclamante,advogado_reclamante').eq('processo', proc).limit(1)
+    ]);
+    if(rep.error) throw rep.error;
+    const anteriores = rep.data || [], fcLinha = (fc.data || [])[0];
+    const val = {};
+    const tapaBuraco = v => /^\s*(-+|—|\*+|\.+|x|n\/?a|na|null)\s*$/i.test(String(v));   // "-" digitado só para passar pela obrigatoriedade
+    anteriores.forEach(r => DECISAO_CAMPOS.forEach(([k]) => { if(val[k] == null && r[k] != null && r[k] !== '' && !tapaBuraco(r[k])) val[k] = r[k]; }));
+    if(fcLinha){
+      if(val.nome_reclamante == null && fcLinha.reclamante) val.nome_reclamante = fcLinha.reclamante;
+      if(val.advogado_parte_contraria == null && fcLinha.advogado_reclamante) val.advogado_parte_contraria = fcLinha.advogado_reclamante;
+    }
+    let n = 0;
+    DECISAO_CAMPOS.forEach(([k, id, tipo]) => {
+      if(DECISAO_NAO_PREENCHER.test(k) || val[k] == null) return;
+      if(tipo === 'c'){
+        const vs = String(val[k]).split(',').map(x => x.trim());
+        let marcou = false;
+        document.querySelectorAll('.' + id).forEach(cb => { if(!cb.checked && vs.includes(cb.value)){ cb.checked = true; marcou = true; } });
+        if(marcou) n++;
+        return;
+      }
+      const el = document.getElementById(id);
+      if(!el || el.value) return;
+      let v = val[k];
+      if(tipo === 'n') v = Number(v).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
+      if(el.type === 'date') v = String(v).slice(0, 10);
+      if(el.tagName === 'SELECT' && !Array.from(el.options).some(o => o.value === String(v))) return;
+      el.value = v; el.classList.add('prefill'); n++;
+    });
+    const temAlgum = re => DECISAO_CAMPOS.some(([k]) => re.test(k) && val[k] != null);
+    if(temAlgum(/^(perito_peri|data_pericia_peri|laudo_periculosidade_)/)) document.getElementById('d-sub-peri-chk').checked = true;
+    if(temAlgum(/^laudo_insalubridade_/)) document.getElementById('d-sub-insalu-chk').checked = true;
+    if(temAlgum(/^(laudo_ergonomico|perito_medica|data_pericia_medica|medica_)/)) document.getElementById('d-sub-medica-chk').checked = true;
+    atualizarGruposDecisao();
+    const origem = [anteriores.length ? `do último reporte (${fmtDataHora(anteriores[0].atualizado_em)})` : '', fcLinha ? 'do Forecast atual' : ''].filter(Boolean).join(' e ');
+    aviso.textContent = n ? `✅ ${n} campo(s) preenchido(s) automaticamente ${origem}, destacados em amarelo. Confira e ajuste o que mudou.` : 'Nenhum dado anterior deste processo: preencha normalmente.';
+  }catch(err){
+    console.error(err);
+    PREENCHIDO_DE = null;
+    aviso.textContent = 'Não foi possível buscar os dados anteriores agora. Preencha normalmente.';
+  }
+}
+document.getElementById('form-decisao').addEventListener('input', e => e.target.classList && e.target.classList.remove('prefill'));
+
+/* Exporta as decisões com impacto no relatório no formato das abas do Higor. Department I,
+   Centro de Custo, Planta (Business) e diferenças vêm do Forecast atual da própria ferramenta. */
+async function exportarDecisoesRelatorio(){
+  const base = HIST_DECISAO_FILTRADO.filter(r => r.relatorio_impacto && !/Sem impacto/.test(r.relatorio_impacto));
+  if(!base.length){ toast('Nenhum reporte com impacto no relatório nesta lista (use os filtros acima).', true); return; }
+  const porProc = {};
+  base.forEach(r => { if(!porProc[r.numero_processo]) porProc[r.numero_processo] = r; });   // lista já vem do mais recente
+  const procs = Object.keys(porProc);
+  let fc = {};
+  try{
+    const { data, error } = await sb.from('forecast_atual').select('processo,reclamante,departamento_1,centro_custo,business,diferenca_historico,diferenca_accrual,total_remoto_atual').in('processo', procs);
+    if(error) throw error;
+    (data || []).forEach(x => fc[x.processo] = x);
+  }catch(err){ console.error(err); toast('Forecast atual indisponível: o modelo sai sem os valores.', true); }
+  const num = v => v == null || v === '' ? '' : Number(v);
+  const unf = [['', '', 'Plaintiff', 'Processo', 'Department I', 'Centro de Custo', 'PLANTA', '', 'Diferenças histórico - Mês anterior x Mês atual', 'Summary', 'Simplified English Summary']];
+  const fav = [['Process', 'Plaintiff', 'Department I', 'Centro de Custo', 'Difference Historical Amount - Percentage', 'Reduction Historical Amount', 'Summary']];
+  const imp = [['Process', 'Plaintiff', 'Department I', 'Total Amount - Remoto', 'Claims']];
+  const linhasU = [];
+  procs.forEach(p => {
+    const r = porProc[p], f = fc[p] || {};
+    const autor = f.reclamante || r.nome_reclamante || '';
+    if(/^Desfav/.test(r.relatorio_impacto)){
+      const d = num(f.diferenca_historico);
+      linhasU.push(['', '', autor, p, f.departamento_1 || '', f.centro_custo || '', f.business || '', d !== '' && d >= 100000 ? Math.round(d / 10000) / 100 : '', d, r.relatorio_summary_pt || '', r.relatorio_summary_en || '']);
+    } else if(/^Improced/.test(r.relatorio_impacto)){
+      imp.push([p, autor.toUpperCase(), f.departamento_1 || '', num(f.total_remoto_atual), r.relatorio_summary_en || r.relatorio_summary_pt || '']);
+    } else {
+      fav.push([p, autor, f.departamento_1 || '', f.centro_custo || '', num(f.diferenca_historico), num(f.diferenca_accrual), r.relatorio_summary_pt || '']);
+    }
+  });
+  linhasU.sort((a, b) => (Number(b[8]) || 0) - (Number(a[8]) || 0));
+  const wb = XLSX.utils.book_new();
+  const aba = (linhas, nome, larg) => { const ws = XLSX.utils.aoa_to_sheet([[], ...linhas]); ws['!cols'] = larg.map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, nome); };
+  aba(unf.concat(linhasU), 'Unfavorable', [3, 3, 30, 26, 13, 14, 18, 8, 18, 70, 60]);
+  aba(fav, 'Favorable', [26, 30, 13, 14, 18, 18, 70]);
+  aba(imp, 'Improcedências', [26, 32, 13, 16, 60]);
+  XLSX.writeFile(wb, `Decisoes_modelo_relatorio_${new Date().toISOString().slice(0,10)}.xlsx`);
+  toast(`Modelo do relatório exportado: ${linhasU.length} desfavorável(is), ${fav.length - 1} favorável(is), ${imp.length - 1} improcedência(s).`);
 }
 atualizarGruposDecisao();
 function atualizarInserirGerencia(secao){
@@ -2245,7 +2417,14 @@ document.getElementById('form-decisao').addEventListener('submit', async functio
     return v.length ? v.join(', ') : null;
   };
   const numBR = id => parseMoedaBR(document.getElementById(id).value);
+  if(document.getElementById('d-grupo-laudo').checked && !['peri','insalu','medica'].some(sub => document.getElementById('d-sub-' + sub + '-chk').checked)){
+    toast('Em Laudo, marque quais perícias houve (Periculosidade, Insalubridade ou Ergonômica/Médica).', true);
+    return;
+  }
   const registro = {
+    relatorio_impacto: g('d-rel-impacto'),
+    relatorio_summary_pt: /Sem impacto/.test(document.getElementById('d-rel-impacto').value) ? null : g('d-rel-summary-pt'),
+    relatorio_summary_en: /Sem impacto/.test(document.getElementById('d-rel-impacto').value) ? null : g('d-rel-summary-en'),
     numero_processo: g('d-processo'),
     nome_reclamante: g('d-reclamante'),
     responsavel_sigla: g('d-responsavel'),
@@ -2341,8 +2520,19 @@ document.getElementById('form-decisao').addEventListener('submit', async functio
   };
   const tiposEmail = Array.from(document.querySelectorAll('.d-email-check:checked')).map(cb => cb.value);
   try{
-    const { error } = await sb.from('reportes_decisao').insert(registro);
+    let { error } = await sb.from('reportes_decisao').insert(registro);
+    if(error && /relatorio_/.test(error.message || '')){
+      // banco ainda sem as colunas do resumo (add_resumo_relatorio_decisao.sql): salva o resto e avisa
+      console.warn(error);
+      const semResumo = Object.assign({}, registro);
+      delete semResumo.relatorio_impacto; delete semResumo.relatorio_summary_pt; delete semResumo.relatorio_summary_en;
+      ({ error } = await sb.from('reportes_decisao').insert(semResumo));
+      if(!error) toast('Reporte salvo, mas o resumo para o relatório não foi gravado: falta rodar add_resumo_relatorio_decisao.sql no Supabase.', true);
+    }
     if(error) throw error;
+    PREENCHIDO_DE = null;
+    document.getElementById('d-prefill-hint').style.display = 'none';
+    document.querySelectorAll('#form-decisao .prefill').forEach(e => e.classList.remove('prefill'));
     toast('Reporte de decisão salvo com sucesso.' + (tiposEmail.length > 1 ? ' Abrindo o 1º e-mail — clique nos botões pros demais.' : tiposEmail.length === 1 ? ' Abrindo e-mail…' : ''));
     if(tiposEmail.length) enviarEmailsDecisao(registro, tiposEmail);
     this.reset();
