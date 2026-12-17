@@ -5507,6 +5507,7 @@ async function forecastConfirmarSubstituicao(btn){
       alert('A substituição está demorando demais (mais de 60s) e foi liberada de novo. Confira sua conexão e tente de novo — se persistir, pode ser um problema no Supabase.');
     }
   }, 60000);
+  FORECAST_SUBSTITUINDO = true;
   try{
     const { error: errDel } = await sb.from('forecast_atual').delete().neq('processo', '');
     if(errDel) throw errDel;
@@ -5523,16 +5524,25 @@ async function forecastConfirmarSubstituicao(btn){
     document.querySelector('#forecast-file-info').textContent = `✅ Forecast Atual substituído: ${FORECAST_PENDENTE.length} processo(s).`;
     FORECAST_PENDENTE = null;
     toast('Forecast Atual substituído com sucesso.');
-    await carregarForecast();
   }catch(e){
     concluiu = true;
     alert('Erro ao substituir o Forecast: ' + (e.message || JSON.stringify(e)));
   }finally{
+    // Recarga final com a tabela já completa (ou como ficou, se deu erro). As
+    // recargas do tempo real ficam pausadas durante a substituição: uma delas
+    // pegava a tabela no meio dos lotes e deixava o contador errado (ex.: 800
+    // de 1.348 em 17/12/2026). Uma segunda recarga, 3s depois, cobre eventos
+    // atrasados.
+    FORECAST_SUBSTITUINDO = false;
+    await carregarForecast();
+    setTimeout(carregarForecast, 3000);
     btn.disabled = false; btn.textContent = '⚠️ Substituir Forecast Atual (apaga o anterior)';
   }
 }
 
 let FORECAST_REQ_ID = 0; // "a chamada mais recente vence" — ver nota abaixo
+// true enquanto o Forecast/Contingency está sendo substituído: o tempo real não recarrega a tela no meio dos lotes.
+let FORECAST_SUBSTITUINDO = false, CONTINGENCY_SUBSTITUINDO = false;
 async function carregarForecast(){
   // O Supabase/PostgREST devolve no máximo 1000 linhas por página — com ~1361
   // processos isso cortava a lista pela metade. Busca em páginas de 1000 até
@@ -5722,6 +5732,7 @@ async function contingencyConfirmarSubstituicao(btn){
       alert('A substituição está demorando demais (mais de 60s) e foi liberada de novo. Confira sua conexão e tente de novo — se persistir, pode ser um problema no Supabase.');
     }
   }, 60000);
+  CONTINGENCY_SUBSTITUINDO = true;
   try{
     const { error: errDel } = await sb.from('contingency_atual').delete().neq('processo', '');
     if(errDel) throw errDel;
@@ -5737,11 +5748,14 @@ async function contingencyConfirmarSubstituicao(btn){
     document.querySelector('#contingency-file-info').textContent = `✅ Contingency Atual substituído: ${CONTINGENCY_PENDENTE.length} processo(s).`;
     CONTINGENCY_PENDENTE = null;
     toast('Contingency Atual substituído com sucesso.');
-    await carregarContingency();
   }catch(e){
     concluiu = true;
     alert('Erro ao substituir o Contingency: ' + (e.message || JSON.stringify(e)));
   }finally{
+    // Mesma lógica do Forecast: tempo real pausado durante os lotes, recarga final + 3s depois.
+    CONTINGENCY_SUBSTITUINDO = false;
+    await carregarContingency();
+    setTimeout(carregarContingency, 3000);
     btn.disabled = false; btn.textContent = '⚠️ Substituir Contingency Atual (apaga o anterior)';
   }
 }
@@ -5943,11 +5957,13 @@ if(!sb){
   // uma vez só, com os dados já estáveis.
   let forecastDebounce = null;
   assinarRealtime('forecast_atual', () => {
+    if(FORECAST_SUBSTITUINDO) return; // a própria substituição recarrega no fim
     clearTimeout(forecastDebounce);
     forecastDebounce = setTimeout(carregarForecast, 400);
   });
   let contingencyDebounce = null;
   assinarRealtime('contingency_atual', () => {
+    if(CONTINGENCY_SUBSTITUINDO) return;
     clearTimeout(contingencyDebounce);
     contingencyDebounce = setTimeout(carregarContingency, 400);
   });
