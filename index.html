@@ -5267,6 +5267,15 @@ function forecastResolverAncoras(header){
   for(let i = 0; i < header.length - 1; i++){
     if(header[i] === 'Process' && header[i + 1] === 'REVISED'){ pParty = i; break; }
   }
+  // Desde o Forecast Dec.2026 o cliente tirou a coluna "REVISED" (depois de
+  // "Process" vem direto "Forecast"). Sem ela, a "Process" certa é a que vem
+  // logo depois de "Type of Case" (fim do bloco de identificação de 16 colunas);
+  // isso também ignora a "Process" extra do início da variante Labor.
+  if(pParty < 0){
+    for(let i = 16; i < header.length; i++){
+      if(header[i] === 'Process' && header[i - 1] === 'Type of Case'){ pParty = i; break; }
+    }
+  }
   const cur = pParty < 0 ? -1 : acharDepois('Current Phase', pParty + 1);
   const prev = cur < 0 ? -1 : acharDepois('Previous Phase', cur + 1);
   const depG = prev < 0 ? -1 : acharDepois('Deposit Purpose - Guarantee', prev + 1);
@@ -5323,7 +5332,7 @@ const FORECAST_TIPOS = {
 function forecastResolverColunas(header){
   const anc = forecastResolverAncoras(header);
   const faltando = [];
-  if(anc.pParty < 0) faltando.push('coluna "Process" (seguida de "REVISED")');
+  if(anc.pParty < 0) faltando.push('coluna "Process" (seguida de "REVISED" ou logo depois de "Type of Case")');
   if(anc.cur < 0) faltando.push('"Current Phase"');
   if(anc.prev < 0) faltando.push('"Previous Phase"');
   if(anc.depG < 0) faltando.push('"Deposit Purpose - Guarantee"');
